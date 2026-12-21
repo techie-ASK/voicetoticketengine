@@ -221,3 +221,30 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# VoiceToTicketEngine runtime and evaluation files
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+node_modules/
+dist/
+playwright-report/
+test-results/
+data/
+models/
+*.sqlite*
+*.wav
+*.mp3
+*.webm
+*.ogg
+*.m4a
+*.bin
+*.safetensors

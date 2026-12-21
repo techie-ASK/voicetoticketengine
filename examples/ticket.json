@@ -1,0 +1,13 @@
+{
+  "summary": "The VPN is failing with error 809.",
+  "description": "Remote access is blocked for the support team.",
+  "category": "Network",
+  "subcategory": null,
+  "application": "VPN",
+  "environment": "Production",
+  "affected_asset": null,
+  "error_message": "809",
+  "impact": null,
+  "urgency": null,
+  "priority": null
+}

@@ -1,0 +1,15 @@
+name: Workflow or language feedback
+description: Share an opt-in, synthetic example and how it affects your workflow
+body:
+  - type: dropdown
+    id: language
+    attributes:
+      label: Language
+      options: [Telugu, Hindi, English, Mixed language, Other]
+  - type: textarea
+    id: scenario
+    attributes:
+      label: Scenario, expected ticket fields, and outcome
+      description: Use fictional data and explain which field needed correction.
+    validations:
+      required: true

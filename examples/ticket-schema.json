@@ -1,0 +1,16 @@
+{
+  "required": ["summary", "description", "application"],
+  "options": {
+    "category": ["Access", "Network", "Software", "Hardware"],
+    "environment": ["Production", "Staging", "Development", "Test"],
+    "impact": ["Low", "Medium", "High"],
+    "urgency": ["Low", "Medium", "High"]
+  },
+  "priority_rules": {
+    "High/High": "P1",
+    "High/Medium": "P2",
+    "Medium/High": "P2",
+    "Medium/Medium": "P3",
+    "Low/Low": "P4"
+  }
+}

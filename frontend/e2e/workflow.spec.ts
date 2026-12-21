@@ -1,0 +1,81 @@
+import { expect, test } from '@playwright/test'
+import path from 'node:path'
+
+test('review, edit, export, submit and delete a synthetic ticket', async ({ page }, info) => {
+  await page.goto('/')
+  const demo = page.getByRole('button', { name: 'Try sample ticket' })
+  await expect(demo).toBeEnabled()
+  if (process.env.VTT_DOC_SCREENSHOTS && info.project.name === 'desktop') {
+    await page.screenshot({ path: path.join(process.env.VTT_DOC_SCREENSHOTS, 'workspace.png'), fullPage: true })
+  }
+  await demo.click()
+  await expect(page.getByRole('heading', { name: 'Review ticket' })).toBeVisible()
+  const checkedSummary = `Reviewed VPN report (${info.project.name})`
+  await page.getByLabel('Summary').fill(checkedSummary)
+  await page.getByRole('button', { name: 'Original', exact: true }).click()
+  await expect(page.getByText('Production లో remote access', { exact: false })).toBeVisible()
+  await page.getByRole('button', { name: 'English', exact: true }).click()
+  await page.getByLabel('Application').fill('')
+  await expect(page.getByText('Details to clarify')).toBeVisible()
+  await page.getByLabel('Application').fill('VPN')
+  await page.getByLabel('Impact').selectOption('High')
+  await page.getByLabel('Urgency').selectOption('Medium')
+  await page.getByRole('button', { name: 'Save changes' }).click()
+  await expect(page.getByLabel('Priority')).toHaveValue('P2')
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Export JSON' }).click()
+  expect((await download).suggestedFilename()).toMatch(/^ticket-.*\.json$/)
+  await page.getByRole('button', { name: 'Review payload' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('"priority": "P2"', { exact: false })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await page.getByRole('button', { name: 'Review payload' }).click()
+  await dialog.getByRole('button', { name: 'Confirm and submit' }).click()
+  await expect(page.getByRole('list', { name: 'Submission history' })).toContainText('MOCK-')
+  if (process.env.VTT_DOC_SCREENSHOTS && info.project.name === 'desktop') {
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await page.screenshot({ path: path.join(process.env.VTT_DOC_SCREENSHOTS, 'review.png'), fullPage: true })
+  }
+  await page.getByRole('button', { name: 'Delete draft' }).click()
+  await page.getByRole('button', { name: 'Delete permanently' }).click()
+  await expect(page.getByRole('status')).toHaveText('Draft deleted.')
+  await expect(page.getByRole('heading', { name: 'Draft history' })).toBeVisible()
+  await expect(page.getByRole('button', { name: checkedSummary, exact: false })).toHaveCount(0)
+})
+
+test('keyboard navigation, text extraction and dark mode', async ({ page }) => {
+  await page.goto('/')
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('link', { name: 'Skip to workspace' })).toBeFocused()
+  await page.getByRole('button', { name: 'Use dark mode' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect(page.getByRole('button', { name: 'Try sample ticket' })).toBeEnabled()
+  await page.getByRole('button', { name: 'Paste text' }).click()
+  await page.getByLabel('Original transcript').fill('VPN connect అవ్వడం లేదు.')
+  await page.getByLabel('English translation').fill('The VPN connection failed.\nApplication: VPN')
+  await page.getByRole('button', { name: 'Extract draft' }).click()
+  await expect(page.getByRole('heading', { name: 'Review ticket' })).toBeVisible({ timeout: 25_000 })
+  await expect(page.getByLabel('Application')).toHaveValue('VPN')
+  await page.getByRole('button', { name: 'Delete draft' }).click()
+  await page.getByRole('button', { name: 'Delete permanently' }).click()
+  await expect(page.getByRole('status')).toHaveText('Draft deleted.')
+})
+
+test('records and previews audio and reports malformed uploads', async ({ page }) => {
+  await page.context().grantPermissions(['microphone'])
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: 'Try sample ticket' })).toBeEnabled()
+  await page.getByRole('button', { name: 'Start recording' }).click()
+  await expect(page.getByText('00:01', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Stop recording' }).click()
+  await expect(page.getByText('Microphone recording')).toBeVisible()
+  await expect(page.locator('audio[controls]')).toBeVisible()
+  await page.getByRole('button', { name: 'Remove audio' }).click()
+  await page.getByRole('button', { name: 'Upload file' }).click()
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'broken.wav', mimeType: 'audio/wav', buffer: Buffer.from('synthetic invalid audio'),
+  })
+  await page.getByRole('button', { name: 'Process audio' }).click()
+  await expect(page.getByRole('alert')).toContainText('could not be decoded', { timeout: 25_000 })
+})
