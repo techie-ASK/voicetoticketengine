@@ -37,6 +37,12 @@ test('review, edit, export, submit and delete a synthetic ticket', async ({ page
     await page.evaluate(() => window.scrollTo(0, 0))
     await page.screenshot({ path: path.join(process.env.VTT_DOC_SCREENSHOTS, 'review.png'), fullPage: true })
   }
+  await page.getByLabel('Summary').fill(checkedSummary + ' corrected')
+  await page.getByRole('button', { name: 'Save changes' }).click()
+  await page.getByRole('button', { name: 'Review payload' }).click()
+  await dialog.getByRole('button', { name: 'Confirm and submit' }).click()
+  await expect(page.getByRole('alert')).toContainText('Your changes have not been sent.')
+  await expect(page.getByRole('list', { name: 'Submission history' }).getByRole('listitem')).toHaveCount(1)
   await page.getByRole('button', { name: 'Delete draft' }).click()
   await page.getByRole('button', { name: 'Delete permanently' }).click()
   await expect(page.getByRole('status')).toHaveText('Draft deleted.')

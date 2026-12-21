@@ -26,6 +26,7 @@ export type Settings = {
   schema: { required: Field[]; options: Partial<Record<Field, string[]>> }
 }
 export type HistoryItem = { id: string; updated: number; summary: string | null }
+export type UnresolvedReceipt = { id: string; destination: string; updated: number }
 export type Draft = HistoryItem & {
   version: number
   source: { original: string; english: string; language: string; kind: 'demo' | 'text' | 'audio'; warnings: string[] }

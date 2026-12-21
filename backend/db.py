@@ -27,6 +27,11 @@ MIGRATIONS = (
         updated REAL NOT NULL
     );
     """,
+    """
+    CREATE TABLE unresolved_receipts (
+        id TEXT PRIMARY KEY, destination TEXT NOT NULL, updated REAL NOT NULL
+    );
+    """,
 )
 
 
@@ -73,12 +78,33 @@ class Store:
     def purge(self, days: int) -> None:
         with self.connect(write=True) as conn:
             if days:
-                conn.execute(
-                    "DELETE FROM drafts WHERE updated < ? AND NOT EXISTS "
-                    "(SELECT 1 FROM submissions WHERE draft_id=drafts.id AND status='pending')",
-                    (time.time() - days * 86400,),
+                cutoff = time.time() - days * 86400
+                expired = (
+                    "updated < ? AND NOT EXISTS "
+                    "(SELECT 1 FROM submissions WHERE draft_id=drafts.id AND status='pending')"
                 )
+                conn.execute(
+                    "INSERT INTO unresolved_receipts (id, destination, updated) "
+                    "SELECT id, destination, updated FROM submissions WHERE status='unknown' "
+                    f"AND draft_id IN (SELECT id FROM drafts WHERE {expired})",
+                    (cutoff,),
+                )
+                conn.execute(f"DELETE FROM drafts WHERE {expired}", (cutoff,))
             conn.execute("DELETE FROM previews WHERE updated < ?", (time.time() - 900,))
+
+    def unresolved_receipts(self) -> list[dict[str, Any]]:
+        with self.connect() as conn:
+            return [
+                dict(row)
+                for row in conn.execute(
+                    "SELECT id,destination,updated FROM unresolved_receipts "
+                    "ORDER BY updated,id LIMIT 100"
+                )
+            ]
+
+    def delete_receipt(self, receipt_id: str) -> None:
+        with self.connect(write=True) as conn:
+            conn.execute("DELETE FROM unresolved_receipts WHERE id=?", (receipt_id,))
 
     def row(self, conn: sqlite3.Connection, draft_id: str) -> sqlite3.Row:
         found = conn.execute("SELECT * FROM drafts WHERE id=?", (draft_id,)).fetchone()

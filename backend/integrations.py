@@ -283,7 +283,7 @@ class Integrations:
             )
         return {"confirmation": confirmation, "destination": url, "payload": payload}
 
-    async def submit(self, draft_id: str, confirmation: str) -> dict[str, str]:
+    async def submit(self, draft_id: str, confirmation: str) -> dict[str, str | bool]:
         with self.store.connect(write=True) as conn:
             row = self.store.row(conn, draft_id)
             preview = conn.execute(
@@ -301,13 +301,20 @@ class Integrations:
             if fingerprint != preview["fingerprint"]:
                 raise Problem(409, "confirmation_changed", "The destination or payload changed.")
             previous = conn.execute(
-                "SELECT id,status FROM submissions WHERE draft_id=? AND destination=? "
+                "SELECT id,status,fingerprint FROM submissions WHERE draft_id=? AND destination=? "
                 "AND status IN ('pending','sent','unknown') LIMIT 1",
                 (draft_id, destination),
             ).fetchone()
             conn.execute("DELETE FROM previews WHERE id=?", (confirmation,))
             if previous:
-                return {"id": previous["id"], "status": previous["status"]}
+                if previous["fingerprint"] != fingerprint:
+                    raise Problem(
+                        409,
+                        "submission_payload_conflict",
+                        "An earlier version was already submitted or may have been received. "
+                        "Your changes have not been sent. Check the submission history.",
+                    )
+                return {"id": previous["id"], "status": previous["status"], "reused": True}
             if destination != "mock" and len(self.tasks) >= 4:
                 raise Problem(429, "submission_busy", "The connector is busy. Try again shortly.")
             identifier = uuid4().hex

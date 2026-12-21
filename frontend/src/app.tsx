@@ -3,7 +3,7 @@ import { ArrowDownToLine, ArrowRight, AudioLines, ChevronRight, CircleHelp, File
   ShieldCheck, Sparkles, Sun, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { api, jobActive, json, languages, type Draft, type HistoryItem, type Job,
-  type Language, type Preview, type Settings, type Ticket } from './api'
+  type Language, type Preview, type Settings, type Ticket, type UnresolvedReceipt } from './api'
 import { DraftEditor, PayloadDialog } from './draft'
 import { SourceInput, Waveform } from './input'
 
@@ -42,6 +42,7 @@ export function App() {
   })
   const [settings, setSettings] = useState<Settings | null>(null)
   const [history, setHistory] = useState<HistoryItem[]>([])
+  const [receipts, setReceipts] = useState<UnresolvedReceipt[]>([])
   const [draft, setDraft] = useState<Draft | null>(null)
   const [job, setJob] = useState<Job | null>(null)
   const [preview, setPreview] = useState<Preview | null>(null)
@@ -53,11 +54,13 @@ export function App() {
   const working = busy || jobActive(job)
 
   const refresh = useCallback(async () => {
-    const [configuration, drafts] = await Promise.all([
+    const [configuration, drafts, unresolved] = await Promise.all([
       api<Settings>('/settings', token), api<HistoryItem[]>('/drafts', token),
+      api<UnresolvedReceipt[]>('/unresolved-receipts', token),
     ])
     setSettings(configuration)
     setHistory(drafts)
+    setReceipts(unresolved)
   }, [token])
 
   useEffect(() => {
@@ -126,6 +129,7 @@ export function App() {
     setPage(next)
     setMessage('')
     setConfirmDelete(false)
+    if (next === 'history') void refresh().catch((problem: Error) => setError(problem.message))
   }
 
   function openDraft(id: string) {
@@ -170,12 +174,18 @@ export function App() {
   function submit() {
     if (draft && preview) void perform(async () => {
       setPreview(null)
-      const result = await api<{ status: string }>(`/drafts/${draft.id}/submit`, token,
+      const result = await api<{ status: string; reused?: boolean }>(`/drafts/${draft.id}/submit`, token,
         json('POST', { confirmation: preview.confirmation }))
       setDraft(await api<Draft>(`/drafts/${draft.id}`, token))
-      setMessage(result.status === 'sent' ? 'Ticket submitted. See the returned reference below.'
-        : result.status === 'unknown' ? 'A previous attempt needs verification with the destination.'
+      if (result.status === 'unknown') {
+        setMessage('A previous attempt needs verification with the destination.')
+      } else if (result.reused) {
+        setMessage(result.status === 'sent' ? 'This version was already submitted. See the existing reference below.'
+          : 'The earlier submission is still in progress.')
+      } else {
+        setMessage(result.status === 'sent' ? 'Ticket submitted. See the returned reference below.'
           : 'Submission requested. Check its status below.')
+      }
     })
   }
 
@@ -291,6 +301,20 @@ export function App() {
               if (!earlier.length) setMessage('All drafts are loaded.')
               setHistory([...history, ...earlier])
             })}>Load older drafts</button>}</section>
+          {receipts.length > 0 && <section className="panel recent-panel" aria-label="Unresolved submissions">
+            <h2>Unresolved submissions</h2>
+            <p>Check the destination for these attempts from expired drafts before resubmitting.</p>
+            <ul className="submission-list">{receipts.map((receipt) => <li key={receipt.id}>
+              <div><strong>{receipt.destination}</strong><br />
+                <time>{new Date(receipt.updated * 1000).toLocaleString()}</time><br />
+                <code>{receipt.id}</code></div>
+              <button className="button subtle" disabled={busy} onClick={() => void perform(async () => {
+                await api(`/unresolved-receipts/${receipt.id}`, token, { method: 'DELETE' })
+                await refresh()
+                setMessage('Reconciled receipt removed.')
+              })}>Mark reconciled</button>
+            </li>)}</ul>
+          </section>}
         </>}
 
         {page === 'settings' && <>

@@ -310,6 +310,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def history(before: float | None = None) -> list[dict[str, Any]]:
         return store.history(before if before is not None else time.time() + 1)
 
+    @app.get("/api/unresolved-receipts")
+    def unresolved_receipts() -> list[dict[str, Any]]:
+        return store.unresolved_receipts()
+
+    @app.delete("/api/unresolved-receipts/{receipt_id}", status_code=204)
+    def delete_receipt(receipt_id: RouteId) -> Response:
+        store.delete_receipt(receipt_id)
+        return Response(status_code=204)
+
     @app.get("/api/drafts/{draft_id}")
     def draft(draft_id: RouteId) -> dict[str, Any]:
         return store.get(draft_id)
@@ -338,7 +347,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return integrations.preview(draft_id, request.destination)
 
     @app.post("/api/drafts/{draft_id}/submit", status_code=202)
-    async def submit(draft_id: RouteId, request: Confirmation) -> dict[str, str]:
+    async def submit(draft_id: RouteId, request: Confirmation) -> dict[str, str | bool]:
         return await integrations.submit(draft_id, request.confirmation)
 
     return app

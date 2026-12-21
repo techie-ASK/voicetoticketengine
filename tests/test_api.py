@@ -1,10 +1,12 @@
 import json
+import sqlite3
 import time
 from pathlib import Path
 
 from fastapi.testclient import TestClient
 
 from backend.config import Settings
+from backend.db import MIGRATIONS
 from backend.integrations import Outcome
 from backend.main import create_app
 
@@ -69,6 +71,10 @@ def test_demo_edit_preview_deduplicate_and_delete(tmp_path):
         )
         previous = api.get(path).json()["submissions"][0]
         assert previous["reference"].startswith("MOCK-")
+        repeat = api.post(path + "/preview", json={"destination": "mock"}).json()
+        same = api.post(path + "/submit", json={"confirmation": repeat["confirmation"]})
+        assert same.status_code == 202
+        assert same.json()["reused"] is True
         changed = api.get(path).json()
         changed["ticket"]["summary"] = "Reviewed again"
         assert (
@@ -78,12 +84,9 @@ def test_demo_edit_preview_deduplicate_and_delete(tmp_path):
             == 200
         )
         confirmation = api.post(path + "/preview", json={"destination": "mock"}).json()
-        assert (
-            api.post(
-                path + "/submit", json={"confirmation": confirmation["confirmation"]}
-            ).status_code
-            == 202
-        )
+        conflict = api.post(path + "/submit", json={"confirmation": confirmation["confirmation"]})
+        assert conflict.status_code == 409
+        assert conflict.json()["error"]["code"] == "submission_payload_conflict"
         assert api.get(path).json()["submissions"] == [previous]
     with client(tmp_path) as reopened:
         assert reopened.get(path).json()["ticket"]["summary"] == "Reviewed again"
@@ -181,5 +184,36 @@ def test_ambiguous_submission_is_durable_and_never_resent(tmp_path, monkeypatch)
         assert api.get(path).json()["submissions"][0]["status"] == "unknown"
         preview = api.post(path + "/preview", json={"destination": "sandbox"}).json()
         second = api.post(path + "/submit", json={"confirmation": preview["confirmation"]}).json()
-        assert second == {"id": first["id"], "status": "unknown"}
+        assert second == {"id": first["id"], "status": "unknown", "reused": True}
         assert attempts == [preview["payload"]]
+
+
+def test_expiry_keeps_only_unresolved_receipt_after_migrating(tmp_path):
+    expired = time.time() - 8 * 86400
+    now = time.time()
+    unknown_id = "a" * 32
+    sent_id = "b" * 32
+    with sqlite3.connect(tmp_path / "tickets.sqlite3") as conn:
+        conn.executescript(MIGRATIONS[0])
+        conn.execute("PRAGMA user_version = 1")
+        conn.execute(
+            "INSERT INTO drafts VALUES (?,?,?,?,?,?)",
+            (unknown_id, expired, 1, '{"original":"synthetic"}', "{}", "{}"),
+        )
+        conn.executemany(
+            "INSERT INTO submissions VALUES (?,?,?,?,?,?,?)",
+            [
+                (unknown_id, unknown_id, "lab", "hash", "pending", None, now),
+                (sent_id, unknown_id, "other", "hash", "sent", "OLD-1", now),
+            ],
+        )
+
+    with client(tmp_path) as api:
+        assert api.get(f"/api/drafts/{unknown_id}").status_code == 404
+        assert api.get("/api/unresolved-receipts").json() == [
+            {"id": unknown_id, "destination": "lab", "updated": now},
+        ]
+    with client(tmp_path) as api:
+        assert len(api.get("/api/unresolved-receipts").json()) == 1
+        assert api.delete(f"/api/unresolved-receipts/{unknown_id}").status_code == 204
+        assert api.get("/api/unresolved-receipts").json() == []
