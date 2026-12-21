@@ -87,6 +87,7 @@ async def measure(
     comparison = {
         **result,
         "audio_seconds": source["duration"],
+        "speech_timings_s": source.get("speech_timings_s", {}),
         "word_errors": edit_distance(words, predicted.split()),
         "reference_words": len(words),
         "character_errors": edit_distance(chars, predicted.replace(" ", "")),
@@ -178,12 +179,14 @@ async def main() -> int:
         )
         results.append(result)
         languages[case["language"]].append(result)
+        print(f"Processed {len(results)}/{len(manifest)} clips.", file=sys.stderr, flush=True)
     print(
         json.dumps(
             {
                 "model": Path(settings.model).name,
                 "device": settings.device,
                 "compute_type": settings.compute_type,
+                "speech_profile": settings.speech_profile,
                 "platform": platform.system(),
                 "architecture": platform.machine(),
                 "logical_cpus": psutil.cpu_count(),

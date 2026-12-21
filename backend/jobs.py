@@ -25,7 +25,9 @@ def process_input(
         source = recognize(initial, language, settings)
     else:
         source = initial
-    ticket, evidence, warning = extract_ticket(source["english"], schema, settings)
+    ticket, evidence, warning = extract_ticket(
+        source["english"], schema, settings, original=source["original"]
+    )
     if warning:
         source["warnings"].append(warning)
     return source, ticket.model_dump(), evidence

@@ -1,4 +1,5 @@
 from pathlib import Path
+from time import perf_counter
 from typing import Any
 
 import av
@@ -104,7 +105,9 @@ def model_directory(settings: Settings, *, fetch: bool = False) -> Path:
 
 
 def recognize(path: Path, language: Language, settings: Settings) -> dict[str, Any]:
+    started = perf_counter()
     audio = decode(path, settings.max_audio_seconds)
+    decoded_at = perf_counter()
     try:
         model = WhisperModel(
             str(model_directory(settings)),
@@ -122,37 +125,46 @@ def recognize(path: Path, language: Language, settings: Settings) -> dict[str, A
             "model_unavailable",
             "Install a compatible local Whisper model and check the device settings.",
         ) from error
-    forced = None if language in ("auto", "mixed") else language
-    original, info = model.transcribe(
-        audio,
-        language=forced,
-        task="transcribe",
+    loaded_at = perf_counter()
+    # Bound decoder work for short clips while leaving room for multilingual tokens.
+    token_budget = min(320, max(64, round(len(audio) / RATE * 12) + 16))
+    mixed = language in ("auto", "mixed")
+    decode_options: dict[str, Any] = dict(
+        language=None if mixed else language,
         vad_filter=True,
-        multilingual=language in ("mixed", "auto"),
+        multilingual=mixed,
         condition_on_previous_text=False,
     )
+    if settings.device == "cpu" and settings.speech_profile == "bounded":
+        decode_options.update(
+            beam_size=1,
+            temperature=0.0,
+            max_new_tokens=token_budget,
+            no_repeat_ngram_size=5,
+        )
+    original, info = model.transcribe(audio, task="transcribe", **decode_options)
     segments = [segment for segment in original if segment.text.strip()]
     if not segments:
         raise Problem(422, "no_speech", "No intelligible speech was recognized.")
     source_text = " ".join(part.text.strip() for part in segments)[:12000]
+    transcribed_at = perf_counter()
+    translated_segments = []
     if language == "en":
         english = source_text
     else:
-        translated, _ = model.transcribe(
-            audio,
-            language=forced,
-            task="translate",
-            vad_filter=True,
-            multilingual=language in ("mixed", "auto"),
-            condition_on_previous_text=False,
-        )
-        english = " ".join(part.text.strip() for part in translated)[:12000]
+        translated, _ = model.transcribe(audio, task="translate", **decode_options)
+        translated_segments = list(translated)
+        english = " ".join(part.text.strip() for part in translated_segments)[:12000]
+    translated_at = perf_counter()
     if not english:
         raise Problem(422, "no_translation", "No English translation was produced.")
     warnings = []
     if language in ("auto", "mixed") and info.language_probability < 0.7:
         warnings.append("Language detection was uncertain. Review both transcripts.")
-    if any(part.avg_logprob < -0.8 or part.no_speech_prob > 0.5 for part in segments):
+    if any(
+        part.avg_logprob < -0.8 or part.no_speech_prob > 0.5
+        for part in (*segments, *translated_segments)
+    ):
         warnings.append("Some speech was uncertain. Check names, identifiers and error codes.")
     if language == "mixed":
         warnings.append("Language switches can be missed. Review both transcripts.")
@@ -164,4 +176,10 @@ def recognize(path: Path, language: Language, settings: Settings) -> dict[str, A
         "warnings": warnings,
         "kind": "audio",
         "duration": round(len(audio) / RATE, 2),
+        "speech_timings_s": {
+            "decode": round(decoded_at - started, 3),
+            "model_load": round(loaded_at - decoded_at, 3),
+            "transcribe": round(transcribed_at - loaded_at, 3),
+            "translate": round(translated_at - transcribed_at, 3),
+        },
     }

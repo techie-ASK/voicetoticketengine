@@ -52,8 +52,10 @@ def extract_ticket(
     english: str,
     schema: Schema,
     settings: Settings,
+    *,
+    original: str = "",
 ) -> tuple[Ticket, dict[str, dict[str, str]], str | None]:
-    ticket, evidence = extract(english, schema)
+    ticket, evidence = extract(english, schema, original=original)
     if not settings.ollama_model:
         return ticket, evidence, None
     try:

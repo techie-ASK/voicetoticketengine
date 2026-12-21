@@ -44,7 +44,10 @@ def test_audio_format_duration_and_silence(tmp_path):
         ("auto", "वीपीएन काम नहीं कर रहा है।"),
     ],
 )
-def test_language_pipeline_with_mocked_whisper(tmp_path, monkeypatch, language, original):
+@pytest.mark.parametrize("speech_profile", ["standard", "bounded"])
+def test_language_pipeline_with_mocked_whisper(
+    tmp_path, monkeypatch, language, original, speech_profile
+):
     calls = []
     english = "VPN is unavailable.\nApplication: VPN"
 
@@ -60,11 +63,25 @@ def test_language_pipeline_with_mocked_whisper(tmp_path, monkeypatch, language, 
 
     monkeypatch.setattr("backend.speech.WhisperModel", lambda *args, **kwargs: Model())
     monkeypatch.setattr("backend.speech.model_directory", lambda *_args: tmp_path)
-    result = recognize(wav(tmp_path / "speech"), language, Settings(_env_file=None))
+    result = recognize(
+        wav(tmp_path / "speech"), language, Settings(_env_file=None, speech_profile=speech_profile)
+    )
     assert result["original"] == original
     assert result["english"] == (original if language == "en" else english)
     assert result["warnings"]
     assert calls[0]["language"] == (None if language in ("mixed", "auto") else language)
+    assert [call["task"] for call in calls] == (
+        ["transcribe"] if language == "en" else ["transcribe", "translate"]
+    )
+    for call in calls:
+        if speech_profile == "bounded":
+            assert call["beam_size"] == 1
+            assert call["temperature"] == 0.0
+            assert call["max_new_tokens"] == 64
+        else:
+            assert "beam_size" not in call
+            assert "temperature" not in call
+            assert "max_new_tokens" not in call
     if language != "en":
         ticket, evidence = extract(result["english"], Schema())
         assert ticket.application == "VPN" and evidence["application"]["quote"] == "VPN"
@@ -100,6 +117,26 @@ def test_optional_model_suggestions_require_verbatim_evidence(tmp_path, monkeypa
     assert ticket.application == "VPN"
     assert evidence["application"]["source"] == "model_suggestion"
     assert ticket.environment is None and ticket.error_message is None
+
+
+def test_technical_fields_use_failure_context_and_source_evidence():
+    ticket, evidence = extract(
+        "Teams opens fine, but the VPN won't connect.",
+        Schema(),
+        original="त्रुटि कोड: आठ सौ नौ। Error code eight oh nine.",
+    )
+    assert ticket.application == "VPN"
+    assert ticket.error_message == "809"
+    assert evidence["error_message"] == {"quote": "eight oh nine", "source": "original"}
+
+
+def test_technical_fields_preserve_native_digits_and_reject_disagreements():
+    ticket, _ = extract("The Payroll app won't open.", Schema(), original="ఎర్రర్ కోడ్ ౪౦౩.")
+    assert ticket.application == "Payroll"
+    assert ticket.error_message == "403"
+    conflict, _ = extract("Error code 404.", Schema(), original="त्रुटि कोड ४०३।")
+    assert conflict.error_message is None
+    assert extract("Error code eight hundred and twenty.", Schema())[0].error_message is None
 
 
 def test_retention(tmp_path):

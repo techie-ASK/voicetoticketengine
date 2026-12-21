@@ -92,6 +92,7 @@ class Settings(BaseSettings):
     model: str = "small"
     device: Literal["cpu", "cuda"] = "cpu"
     compute_type: Literal["int8", "float16", "int8_float16", "float32"] = "int8"
+    speech_profile: Literal["standard", "bounded"] = "standard"
     max_audio_seconds: int = Field(120, ge=2, le=600)
     max_upload_bytes: int = Field(15 * 1024 * 1024, ge=16_384, le=50 * 1024 * 1024)
     process_seconds: int = Field(240, ge=5, le=1800)

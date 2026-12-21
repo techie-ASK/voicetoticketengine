@@ -35,6 +35,18 @@ I ran the default `small` snapshot `536b0662742c02347bc0e980a01041f333bce120` of
 
 The Telugu clip had 38 word edits against 20 reference words. Insertions can raise WER above 100%. The six expected ticket labels were all null and were all preserved. These runs exercise the offline translation path, but the observed accuracy is insufficient to qualify the default checkpoint for Hindi or Telugu help-desk use. Measure larger compatible checkpoints and representative consented reports before making quality claims. Real within-sentence code-switching remains unmeasured.
 
+### Medium on three synthetic help-desk clips
+
+The same Hindi, Telugu, and English/Hindi synthetic clips were run offline on Windows with Whisper medium and CPU INT8. Each row covers one clip. Bounded decoding uses one greedy attempt per window with a duration-based token cap and a repetition constraint. Select it with `VTT_SPEECH_PROFILE=bounded`. Standard is the default because bounded decoding increased WER on both clips that completed under both profiles.
+
+| Clip | Standard → bounded time | Standard → bounded WER | Exact ticket fields |
+| --- | ---: | ---: | ---: |
+| Hindi | 209.9 → 166.9 s | 71.43% → 92.86% | 1/3 → 1/3 |
+| Telugu | 600 s timeout → 118.9 s | Unscored → 100% | Unscored → 1/3 |
+| Code-switched | 205.7 → 187.7 s | 64.71% → 82.35% | 1/3 → 2/3 |
+
+On the bounded Telugu run, audio decoding took 0.17 s, model loading 28.8 s, transcription 45.6 s, and translation 37.7 s. Its English output was unrelated to the reference. The code-switched run recovered error code 809, and all three application names were missed in the end-to-end run. The revised extractor passes targeted tests with faithful reference text, but it cannot recover names that neither speech pass recognized. Representative, consented help-desk recordings are still required to assess release quality.
+
 ## Run a local evaluation
 
 1. Record permission or licensing for each clip. Store audio and manifests in a private local folder outside the tracked tree.
