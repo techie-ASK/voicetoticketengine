@@ -1,0 +1,33 @@
+[
+  {
+    "id": "helpdesk-jira",
+    "kind": "jira",
+    "label": "Jira sandbox",
+    "url": "https://example.atlassian.net",
+    "auth": "basic",
+    "username": "service-account@example.org",
+    "credential_env": "VTT_CREDENTIAL_JIRA",
+    "project": "HELP",
+    "issue_type": "10001",
+    "field_map": {"environment": "environment"}
+  },
+  {
+    "id": "helpdesk-servicenow",
+    "kind": "servicenow",
+    "label": "ServiceNow sandbox",
+    "url": "https://example.service-now.com",
+    "auth": "bearer",
+    "credential_env": "VTT_CREDENTIAL_SERVICENOW",
+    "table": "incident"
+  },
+  {
+    "id": "helpdesk-rest",
+    "kind": "rest",
+    "label": "Custom REST sandbox",
+    "url": "https://tickets.example.org/api/tickets",
+    "auth": "bearer",
+    "credential_env": "VTT_CREDENTIAL_REST",
+    "field_map": {"summary": "title", "description": "body", "application": "service"},
+    "reference_path": "ticket.reference"
+  }
+]

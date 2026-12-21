@@ -1,0 +1,40 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    volumes:
+      - vtt-data:/var/lib/vtt
+    networks: [local]
+    environment:
+      VTT_EXTERNAL_ENABLED: "false"
+      VTT_MODEL: ${VTT_MODEL:-small}
+      VTT_DEVICE: ${VTT_DEVICE:-cpu}
+      VTT_COMPUTE_TYPE: ${VTT_COMPUTE_TYPE:-int8}
+      VTT_AUDIO_RETENTION_HOURS: ${VTT_AUDIO_RETENTION_HOURS:-0}
+      VTT_DRAFT_RETENTION_DAYS: ${VTT_DRAFT_RETENTION_DAYS:-7}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks: [local, ingress]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+networks:
+  local:
+    internal: true
+  ingress:
+volumes:
+  vtt-data:

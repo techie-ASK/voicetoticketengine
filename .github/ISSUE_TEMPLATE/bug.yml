@@ -1,0 +1,17 @@
+name: Bug report
+description: Report a reproducible problem using synthetic data
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version and environment
+      placeholder: "Release or commit, operating system, Python, Node, browser"
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Synthetic reproduction and expected result
+      description: Use synthetic inputs. Avoid credentials, real transcripts, recordings, and private ticket IDs.
+    validations:
+      required: true
